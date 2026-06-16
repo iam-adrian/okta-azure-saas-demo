@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Enterprise Identity Integration · Adrian Rendek</title>
+<meta name="description" content="A production-grade IAM architecture proposal: Okta and Microsoft Entra ID as bidirectional identity peers, with SaaS integrations, compliance controls, and automation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --navy:     #0B1220;
+    --navy-2:   #111827;
+    --navy-3:   #1C2A40;
+    --navy-4:   #243044;
+    --blue:     #3B82F6;
+    --blue-dim: #1D4ED8;
+    --blue-glow:#60A5FA;
+    --teal:     #14B8A6;
+    --amber:    #F59E0B;
+    --coral:    #F87171;
+    --green:    #34D399;
+    --white:    #F0F4FF;
+    --muted:    #8B9AB5;
+    --border:   rgba(59,130,246,0.18);
+    --mono:     'JetBrains Mono', monospace;
+    --sans:     'Inter', system-ui, sans-serif;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--sans);
+    background: var(--navy);
+    color: var(--white);
+    line-height: 1.65;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── NAV ── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    background: rgba(11,18,32,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 56px;
+  }
+  .nav-brand {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--blue-glow);
+    letter-spacing: 0.02em;
+  }
+  .nav-links { display: flex; gap: 2rem; list-style: none; }
+  .nav-links a {
+    font-size: 13px; color: var(--muted); text-decoration: none;
+    transition: color .2s;
+  }
+  .nav-links a:hover { color: var(--white); }
+  .nav-cta {
+    font-family: var(--mono); font-size: 12px;
+    padding: 6px 16px; border-radius: 4px;
+    border: 1px solid var(--blue); color: var(--blue);
+    text-decoration: none; transition: all .2s;
+  }
+  .nav-cta:hover { background: var(--blue); color: var(--navy); }
+
+  /* ── HERO ── */
+  .hero {
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+    justify-content: center; align-items: flex-start;
+    padding: 7rem 2rem 4rem;
+    max-width: 1100px; margin: 0 auto;
+    position: relative;
+  }
+  .hero-eyebrow {
+    font-family: var(--mono); font-size: 12px; font-weight: 500;
+    color: var(--blue-glow); letter-spacing: 0.12em; text-transform: uppercase;
+    margin-bottom: 1.25rem;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .hero-eyebrow::before {
+    content: ''; width: 32px; height: 1px; background: var(--blue-glow);
+  }
+  .hero h1 {
+    font-size: clamp(2.4rem, 5vw, 3.8rem);
+    font-weight: 600; line-height: 1.12;
+    letter-spacing: -0.025em;
+    max-width: 780px;
+    margin-bottom: 1.5rem;
+  }
+  .hero h1 em { font-style: normal; color: var(--blue-glow); }
+  .hero-sub {
+    font-size: 1.05rem; color: var(--muted); max-width: 580px;
+    margin-bottom: 2.5rem; line-height: 1.75;
+  }
+  .hero-actions { display: flex; gap: 1rem; flex-wrap: wrap; }
+  .btn-primary {
+    font-family: var(--mono); font-size: 13px; font-weight: 500;
+    padding: 11px 24px; border-radius: 4px;
+    background: var(--blue); color: #fff;
+    text-decoration: none; border: none; cursor: pointer;
+    transition: background .2s, transform .1s;
+  }
+  .btn-primary:hover { background: var(--blue-glow); transform: translateY(-1px); }
+  .btn-secondary {
+    font-family: var(--mono); font-size: 13px;
+    padding: 11px 24px; border-radius: 4px;
+    border: 1px solid var(--border); color: var(--muted);
+    text-decoration: none; transition: all .2s;
+  }
+  .btn-secondary:hover { border-color: var(--blue); color: var(--white); }
+
+  /* ── LIVE STATUS PANEL (hero signature element) ── */
+  .status-panel {
+    width: 100%; max-width: 680px;
+    background: var(--navy-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem 1.5rem;
+    margin-top: 3.5rem;
+    font-family: var(--mono);
+  }
+  .panel-header {
+    font-size: 11px; color: var(--muted); letter-spacing: 0.08em;
+    text-transform: uppercase; margin-bottom: 1.25rem;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .live-badge {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--green);
+  }
+  .live-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--green);
+    animation: pulse-green 2s infinite;
+  }
+  @keyframes pulse-green {
+    0%,100% { opacity: 1; box-shadow: 0 0 0 0 rgba(52,211,153,0.4); }
+    50%      { opacity: .8; box-shadow: 0 0 0 5px rgba(52,211,153,0); }
+  }
+  .connections {
+    display: grid; grid-template-columns: 1fr auto 1fr;
+    align-items: center; gap: 0.75rem; margin-bottom: 1.25rem;
+  }
+  .idp-box {
+    background: var(--navy-3); border-radius: 6px;
+    padding: 12px 14px; text-align: center;
+    border: 1px solid var(--border);
+  }
+  .idp-name { font-size: 13px; font-weight: 500; color: var(--white); }
+  .idp-sub  { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .conn-arrow {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .arrow-line {
+    width: 100%; height: 1px; background: var(--blue);
+    position: relative; overflow: visible;
+  }
+  .arrow-label {
+    font-size: 10px; color: var(--blue-glow); white-space: nowrap;
+  }
+  .arrow-packet {
+    position: absolute; top: -3px;
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--blue-glow);
+    animation: travel 2.4s linear infinite;
+  }
+  .arrow-packet.rev {
+    animation: travel-rev 2.4s linear infinite 1.2s;
+    background: var(--teal);
+  }
+  @keyframes travel     { from { left: 0%; } to { left: 100%; } }
+  @keyframes travel-rev { from { left: 100%; } to { left: 0%; } }
+
+  .status-rows { display: flex; flex-direction: column; gap: 6px; }
+  .status-row {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; padding: 7px 10px; border-radius: 4px;
+    background: var(--navy-3);
+  }
+  .status-row .label { color: var(--muted); }
+  .status-row .val   { color: var(--white); }
+  .tag {
+    font-size: 10px; padding: 2px 8px; border-radius: 3px;
+    font-weight: 500;
+  }
+  .tag-ok     { background: rgba(52,211,153,.15); color: var(--green); }
+  .tag-saml   { background: rgba(59,130,246,.15); color: var(--blue-glow); }
+  .tag-oidc   { background: rgba(20,184,166,.15); color: var(--teal); }
+  .tag-scim   { background: rgba(245,158,11,.15); color: var(--amber); }
+
+  /* ── SECTIONS ── */
+  section { padding: 5rem 2rem; max-width: 1100px; margin: 0 auto; }
+
+  .section-eyebrow {
+    font-family: var(--mono); font-size: 11px; font-weight: 500;
+    letter-spacing: 0.14em; text-transform: uppercase;
+    margin-bottom: .75rem;
+  }
+  .section-title {
+    font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 600;
+    letter-spacing: -0.02em; line-height: 1.2;
+    margin-bottom: 1rem;
+  }
+  .section-lead {
+    font-size: 1rem; color: var(--muted); max-width: 580px;
+    margin-bottom: 3rem; line-height: 1.75;
+  }
+
+  /* ── ARCH LAYERS ── */
+  .arch-grid {
+    display: flex; flex-direction: column; gap: 3px;
+    border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+  }
+  .arch-layer {
+    display: grid; grid-template-columns: 140px 1fr;
+    border-bottom: 1px solid var(--border);
+  }
+  .arch-layer:last-child { border-bottom: none; }
+  .layer-label {
+    padding: 1.25rem 1rem;
+    font-family: var(--mono); font-size: 11px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    display: flex; align-items: center;
+    border-right: 1px solid var(--border);
+    background: var(--navy-2);
+  }
+  .layer-content {
+    padding: 1.25rem 1.5rem;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: var(--navy-3);
+  }
+  .arch-chip {
+    font-family: var(--mono); font-size: 12px;
+    padding: 5px 12px; border-radius: 4px;
+    border: 1px solid;
+  }
+  .chip-blue   { border-color: rgba(59,130,246,.4);  color: var(--blue-glow); background: rgba(59,130,246,.08); }
+  .chip-teal   { border-color: rgba(20,184,166,.4);  color: var(--teal);      background: rgba(20,184,166,.08); }
+  .chip-amber  { border-color: rgba(245,158,11,.4);  color: var(--amber);     background: rgba(245,158,11,.08); }
+  .chip-coral  { border-color: rgba(248,113,113,.4); color: var(--coral);     background: rgba(248,113,113,.08); }
+  .chip-green  { border-color: rgba(52,211,153,.4);  color: var(--green);     background: rgba(52,211,153,.08); }
+  .arch-arrow  { color: var(--border); font-size: 14px; }
+
+  /* ── INTEGRATIONS TABLE ── */
+  .int-table { width: 100%; border-collapse: collapse; }
+  .int-table th {
+    font-family: var(--mono); font-size: 11px; font-weight: 500;
+    color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 10px 16px; text-align: left;
+    border-bottom: 1px solid var(--border);
+    background: var(--navy-2);
+  }
+  .int-table td {
+    padding: 13px 16px; font-size: 14px; color: var(--white);
+    border-bottom: 1px solid rgba(59,130,246,.08);
+    vertical-align: middle;
+  }
+  .int-table tr:hover td { background: rgba(59,130,246,.04); }
+  .int-table tr:last-child td { border-bottom: none; }
+  .table-wrap { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+
+  /* ── SCRIPTS GRID ── */
+  .scripts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1px; background: var(--border);
+    border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+  }
+  .script-card {
+    background: var(--navy-2); padding: 1.5rem;
+    display: flex; flex-direction: column; gap: .75rem;
+  }
+  .script-card:hover { background: var(--navy-3); }
+  .script-lang {
+    font-family: var(--mono); font-size: 10px; font-weight: 500;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    padding: 3px 10px; border-radius: 3px; width: fit-content;
+  }
+  .lang-py   { background: rgba(52,211,153,.12); color: var(--green); }
+  .lang-pwsh { background: rgba(59,130,246,.12); color: var(--blue-glow); }
+  .script-name {
+    font-family: var(--mono); font-size: 14px; color: var(--white); font-weight: 500;
+  }
+  .script-desc { font-size: 13px; color: var(--muted); line-height: 1.6; }
+  .script-api  {
+    font-family: var(--mono); font-size: 11px; color: var(--teal);
+    margin-top: auto; padding-top: .5rem;
+  }
+
+  /* ── TROUBLESHOOTING ── */
+  .trouble-grid {
+    display: grid; gap: 1.5rem;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .trouble-col { display: flex; flex-direction: column; gap: .75rem; }
+  .trouble-tier {
+    font-family: var(--mono); font-size: 11px; font-weight: 500;
+    letter-spacing: .1em; text-transform: uppercase;
+    padding: 5px 0; margin-bottom: .25rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .t-easy   { color: var(--green); }
+  .t-medium { color: var(--amber); }
+  .t-hard   { color: var(--coral); }
+  .trouble-item {
+    background: var(--navy-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 12px 14px;
+  }
+  .trouble-item h4 {
+    font-size: 13px; font-weight: 500; color: var(--white); margin-bottom: 4px;
+  }
+  .trouble-item p { font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+  /* ── SECURITY SECTION ── */
+  .controls-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1px; background: var(--border);
+    border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+  }
+  .control-card { background: var(--navy-2); padding: 1.25rem 1.5rem; }
+  .control-card:hover { background: var(--navy-3); }
+  .control-icon { font-size: 20px; margin-bottom: .75rem; }
+  .control-name {
+    font-size: 14px; font-weight: 500; color: var(--white); margin-bottom: .4rem;
+  }
+  .control-desc { font-size: 12px; color: var(--muted); line-height: 1.55; }
+
+  /* ── ABOUT ── */
+  .about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: start; }
+  .about-bio { font-size: 15px; color: var(--muted); line-height: 1.8; }
+  .about-bio strong { color: var(--white); font-weight: 500; }
+  .skills-list { display: flex; flex-direction: column; gap: .5rem; }
+  .skill-row {
+    display: flex; align-items: center; gap: .75rem;
+    font-family: var(--mono); font-size: 12px;
+  }
+  .skill-label { color: var(--muted); width: 140px; flex-shrink: 0; }
+  .skill-bar { flex: 1; height: 3px; background: var(--navy-4); border-radius: 2px; }
+  .skill-fill { height: 100%; border-radius: 2px; background: var(--blue); }
+
+  /* ── FOOTER ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 2.5rem 2rem;
+    max-width: 1100px; margin: 0 auto;
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 1rem;
+  }
+  .footer-left { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .footer-links { display: flex; gap: 1.5rem; }
+  .footer-links a {
+    font-size: 13px; color: var(--muted); text-decoration: none; transition: color .2s;
+  }
+  .footer-links a:hover { color: var(--blue-glow); }
+
+  /* ── DIVIDER ── */
+  .section-divider {
+    max-width: 1100px; margin: 0 auto;
+    border: none; border-top: 1px solid var(--border);
+  }
+
+  /* ── SCROLL REVEAL ── */
+  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .55s ease, transform .55s ease; }
+  .reveal.visible { opacity: 1; transform: none; }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 768px) {
+    .arch-layer { grid-template-columns: 100px 1fr; }
+    .trouble-grid { grid-template-columns: 1fr; }
+    .about-grid { grid-template-columns: 1fr; }
+    .nav-links { display: none; }
+    .connections { grid-template-columns: 1fr; }
+    .arrow-line { display: none; }
+    footer { flex-direction: column; align-items: flex-start; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .live-dot, .arrow-packet { animation: none; }
+    .reveal { opacity: 1; transform: none; transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <span class="nav-brand">iam-adrian // identity lab</span>
+  <ul class="nav-links">
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#integrations">Integrations</a></li>
+    <li><a href="#automation">Automation</a></li>
+    <li><a href="#security">Security</a></li>
+    <li><a href="#about">About</a></li>
+  </ul>
+  <a class="nav-cta" href="https://github.com/iam-adrian/okta-azure-saas-demo" target="_blank">View on GitHub</a>
+</nav>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-eyebrow">Enterprise identity integration proposal</div>
+  <h1>One identity layer.<br><em>Every app. Zero manual access.</em></h1>
+  <p class="hero-sub">
+    A production-grade architecture connecting Okta and Microsoft Entra ID as bidirectional identity peers — with SAML/OIDC federation, SCIM lifecycle management, SaaS integrations, Conditional Access, and full scripted automation.
+  </p>
+  <div class="hero-actions">
+    <a class="btn-primary" href="#architecture">Explore the architecture</a>
+    <a class="btn-secondary" href="https://github.com/iam-adrian/okta-azure-saas-demo" target="_blank">GitHub repo →</a>
+  </div>
+
+  <!-- LIVE STATUS PANEL -->
+  <div class="status-panel">
+    <div class="panel-header">
+      <span>Identity layer · live connection status</span>
+      <span class="live-badge"><span class="live-dot"></span>All systems operational</span>
+    </div>
+    <div class="connections">
+      <div class="idp-box">
+        <div class="idp-name">Okta</div>
+        <div class="idp-sub">Primary IdP · SSO · SCIM</div>
+      </div>
+      <div class="conn-arrow">
+        <span class="arrow-label">SAML 2.0</span>
+        <div class="arrow-line"><span class="arrow-packet"></span></div>
+        <div class="arrow-line"><span class="arrow-packet rev"></span></div>
+        <span class="arrow-label">OIDC</span>
+      </div>
+      <div class="idp-box">
+        <div class="idp-name">Entra ID</div>
+        <div class="idp-sub">Azure AD · Conditional Access</div>
+      </div>
+    </div>
+    <div class="status-rows">
+      <div class="status-row">
+        <span class="label">Jira + Confluence</span>
+        <span><span class="tag tag-saml">SAML</span> <span class="tag tag-scim">SCIM</span></span>
+        <span class="tag tag-ok">provisioned</span>
+      </div>
+      <div class="status-row">
+        <span class="label">GitHub</span>
+        <span><span class="tag tag-saml">SAML</span> <span class="tag tag-scim">SCIM</span></span>
+        <span class="tag tag-ok">provisioned</span>
+      </div>
+      <div class="status-row">
+        <span class="label">Datadog</span>
+        <span><span class="tag tag-saml">SAML</span></span>
+        <span class="tag tag-ok">provisioned</span>
+      </div>
+      <div class="status-row">
+        <span class="label">MFA enforcement</span>
+        <span class="val">all users · all apps</span>
+        <span class="tag tag-ok">active</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<hr class="section-divider">
+
+<!-- ARCHITECTURE -->
+<section id="architecture">
+  <div class="reveal">
+    <div class="section-eyebrow" style="color:var(--blue-glow)">Architecture</div>
+    <h2 class="section-title">Five layers. One coherent system.</h2>
+    <p class="section-lead">Every component has a defined role. Okta owns SaaS integration and lifecycle management. Entra ID owns Azure resource access and Conditional Access policy. Neither is a single point of failure.</p>
+  </div>
+  <div class="arch-grid reveal">
+    <div class="arch-layer">
+      <div class="layer-label" style="color:var(--muted)">Users</div>
+      <div class="layer-content">
+        <span class="arch-chip chip-blue">Corp employees</span>
+        <span class="arch-arrow">·</span>
+        <span class="arch-chip chip-blue">External / guests</span>
+        <span class="arch-arrow">·</span>
+        <span class="arch-chip chip-blue">Service accounts</span>
+      </div>
+    </div>
+    <div class="arch-layer">
+      <div class="layer-label" style="color:var(--blue-glow)">Identity</div>
+      <div class="layer-content">
+        <span class="arch-chip chip-blue">Okta — primary IdP</span>
+        <span class="arch-arrow">⇄ SAML / OIDC ⇄</span>
+        <span class="arch-chip chip-teal">Microsoft Entra ID</span>
+        <span class="arch-arrow">·</span>
+        <span class="arch-chip chip-blue">SCIM provisioning</span>
+      </div>
+    </div>
+    <div class="arch-layer">
+      <div class="layer-label" style="color:var(--teal)">SaaS apps</div>
+      <div class="layer-content">
+        <span class="arch-chip chip-teal">Jira</span>
+        <span class="arch-chip chip-teal">Confluence</span>
+        <span class="arch-chip chip-teal">GitHub</span>
+        <span class="arch-chip chip-teal">Datadog</span>
+      </div>
+    </div>
+    <div class="arch-layer">
+      <div class="layer-label" style="color:var(--amber)">Security</div>
+      <div class="layer-content">
+        <span class="arch-chip chip-amber">Conditional Access</span>
+        <span class="arch-chip chip-amber">MFA · network zones</span>
+        <span class="arch-chip chip-amber">Okta system log</span>
+        <span class="arch-chip chip-amber">Entra audit logs</span>
+      </div>
+    </div>
+    <div class="arch-layer">
+      <div class="layer-label" style="color:var(--coral)">Automation</div>
+      <div class="layer-content">
+        <span class="arch-chip chip-coral">Python · Okta API</span>
+        <span class="arch-chip chip-coral">PowerShell · Graph API</span>
+        <span class="arch-chip chip-coral">Jira REST API</span>
+        <span class="arch-chip chip-coral">Datadog API</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- INTEGRATIONS -->
+<section id="integrations">
+  <div class="reveal">
+    <div class="section-eyebrow" style="color:var(--teal)">Integrations</div>
+    <h2 class="section-title">Every app. One group assignment.</h2>
+    <p class="section-lead">Adding a user to the right Okta group provisions access across all connected apps automatically — with no manual tickets, no shared credentials, and no orphaned accounts.</p>
+  </div>
+  <div class="table-wrap reveal">
+    <table class="int-table">
+      <thead>
+        <tr>
+          <th>Application</th>
+          <th>Protocol</th>
+          <th>Provisioning</th>
+          <th>Key detail</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Okta ↔ Entra ID</td>
+          <td><span class="tag tag-saml">SAML</span> <span class="tag tag-oidc">OIDC</span></td>
+          <td><span class="tag tag-scim">SCIM</span></td>
+          <td style="color:var(--muted);font-size:13px">Bidirectional federation — both act as IdP and SP</td>
+        </tr>
+        <tr>
+          <td>Jira + Confluence</td>
+          <td><span class="tag tag-saml">SAML 2.0</span></td>
+          <td><span class="tag tag-scim">SCIM</span></td>
+          <td style="color:var(--muted);font-size:13px">Atlassian Cloud OIN app — group push controls product access</td>
+        </tr>
+        <tr>
+          <td>GitHub</td>
+          <td><span class="tag tag-saml">SAML 2.0</span></td>
+          <td><span class="tag tag-scim">SCIM</span></td>
+          <td style="color:var(--muted);font-size:13px">Okta groups map directly to GitHub teams</td>
+        </tr>
+        <tr>
+          <td>Datadog</td>
+          <td><span class="tag tag-saml">SAML 2.0</span></td>
+          <td style="color:var(--muted);font-size:13px">JIT</td>
+          <td style="color:var(--muted);font-size:13px">Okta system logs ingested into Datadog Log Management</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- AUTOMATION -->
+<section id="automation">
+  <div class="reveal">
+    <div class="section-eyebrow" style="color:var(--coral)">Automation</div>
+    <h2 class="section-title">Scripts that find what the portal misses.</h2>
+    <p class="section-lead">Five production-ready scripts covering inactive user detection, security log analysis, access review exports, and Jira reporting. All scripts paginate correctly, handle rate limiting, and write structured CSV output.</p>
+  </div>
+  <div class="scripts-grid reveal">
+    <div class="script-card">
+      <span class="script-lang lang-py">Python</span>
+      <div class="script-name">inactive_users.py</div>
+      <div class="script-desc">Finds active Okta accounts with no login in 30+ days. Uses cursor-based pagination to handle tenants of any size without silent data loss.</div>
+      <div class="script-api">Okta Users API · /api/v1/users</div>
+    </div>
+    <div class="script-card">
+      <span class="script-lang lang-py">Python</span>
+      <div class="script-name">okta_security_log.py</div>
+      <div class="script-desc">Pulls failed authentication events, account lockouts, and MFA anomalies from the Okta System Log. Summarises by actor, IP, and country.</div>
+      <div class="script-api">Okta System Log API · /api/v1/logs</div>
+    </div>
+    <div class="script-card">
+      <span class="script-lang lang-py">Python</span>
+      <div class="script-name">jira_status_report.py</div>
+      <div class="script-desc">Queries open Jira issues via JQL, groups by status and assignee, and exports a full CSV report with correct multi-page pagination.</div>
+      <div class="script-api">Jira REST API v3 · /rest/api/3/search</div>
+    </div>
+    <div class="script-card">
+      <span class="script-lang lang-pwsh">PowerShell</span>
+      <div class="script-name">Export-GroupMemberships.ps1</div>
+      <div class="script-desc">Exports every Entra ID group and its members to CSV. Flags disabled accounts still present in active groups — a common post-offboarding finding.</div>
+      <div class="script-api">Microsoft Graph · Get-MgGroupMember</div>
+    </div>
+    <div class="script-card">
+      <span class="script-lang lang-pwsh">PowerShell</span>
+      <div class="script-name">Get-FailedSignIns.ps1</div>
+      <div class="script-desc">Reports failed sign-ins from Entra ID audit logs. Detects legacy authentication bypass attempts and includes exponential backoff for Graph API throttling.</div>
+      <div class="script-api">Microsoft Graph · Get-MgAuditLogSignIn</div>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- SECURITY -->
+<section id="security">
+  <div class="reveal">
+    <div class="section-eyebrow" style="color:var(--amber)">Security &amp; compliance</div>
+    <h2 class="section-title">Defence in depth across both identity layers.</h2>
+    <p class="section-lead">Controls are enforced at each layer independently — so a misconfiguration in one doesn't expose the other.</p>
+  </div>
+  <div class="controls-grid reveal">
+    <div class="control-card">
+      <div class="control-icon">🔐</div>
+      <div class="control-name">MFA for all users</div>
+      <div class="control-desc">Okta sign-on policy enforces MFA across all apps. Entra ID CA policy enforces MFA separately for Azure resources and privileged roles.</div>
+    </div>
+    <div class="control-card">
+      <div class="control-icon">🚫</div>
+      <div class="control-name">Legacy auth blocked</div>
+      <div class="control-desc">Conditional Access policy blocks SMTP AUTH, IMAP, POP3, and "Other clients" — the most common MFA bypass vector in enterprise environments.</div>
+    </div>
+    <div class="control-card">
+      <div class="control-icon">🌐</div>
+      <div class="control-name">Network zone restriction</div>
+      <div class="control-desc">Okta network zones allow-list known IP ranges. Sign-ins from outside the zone require step-up authentication or are blocked entirely.</div>
+    </div>
+    <div class="control-card">
+      <div class="control-icon">📋</div>
+      <div class="control-name">Audit logging</div>
+      <div class="control-desc">Okta System Log and Entra ID sign-in logs retained and queryable. Okta events ingested into Datadog for correlation with infrastructure telemetry.</div>
+    </div>
+    <div class="control-card">
+      <div class="control-icon">🔑</div>
+      <div class="control-name">Least privilege RBAC</div>
+      <div class="control-desc">Service accounts scoped to the minimum required API permissions. Entra ID RBAC applied at resource level, not subscription level.</div>
+    </div>
+    <div class="control-card">
+      <div class="control-icon">🔄</div>
+      <div class="control-name">Monthly access reviews</div>
+      <div class="control-desc">Automated group membership export flags disabled accounts still in active groups and empty groups — candidates for immediate cleanup.</div>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- TROUBLESHOOTING -->
+<section>
+  <div class="reveal">
+    <div class="section-eyebrow" style="color:var(--muted)">Troubleshooting</div>
+    <h2 class="section-title">Fifteen scenarios. Three difficulty tiers.</h2>
+    <p class="section-lead">Documented failure modes with diagnosis steps and resolutions — from first-time setup errors to architectural edge cases in production tenants.</p>
+  </div>
+  <div class="trouble-grid reveal">
+    <div class="trouble-col">
+      <div class="trouble-tier t-easy">Easy</div>
+      <div class="trouble-item"><h4>SAML 400 on redirect</h4><p>ACS URL or Entity ID mismatch between Okta and SP. Use SAML-tracer to inspect the raw assertion.</p></div>
+      <div class="trouble-item"><h4>SCIM user not created</h4><p>API integration disabled or token expired. Check Okta provisioning log for 403 / 422 error detail.</p></div>
+      <div class="trouble-item"><h4>CA policy lockout</h4><p>Always exclude a break-glass admin. Use Report-only mode first — review sign-in logs before enabling.</p></div>
+      <div class="trouble-item"><h4>Python 401 Unauthorized</h4><p>Token not loaded from .env, or missing https:// prefix on OKTA_DOMAIN.</p></div>
+      <div class="trouble-item"><h4>PowerShell empty results</h4><p>Insufficient scopes at Connect-MgGraph. Disconnect and reconnect with User.Read.All and Group.Read.All.</p></div>
+    </div>
+    <div class="trouble-col">
+      <div class="trouble-tier t-medium">Medium</div>
+      <div class="trouble-item"><h4>OIDC: user not found in Okta</h4><p>Claim mapping mismatch. Change IdP username expression from externalId to email in Okta routing rule.</p></div>
+      <div class="trouble-item"><h4>SCIM partial failure</h4><p>409 = user exists, use Link not Create. 422 = attribute format wrong. 403 = SCIM token scope insufficient.</p></div>
+      <div class="trouble-item"><h4>MFA not prompting</h4><p>Per-app sign-on policy overrides global. Set Re-authentication frequency explicitly at app level.</p></div>
+      <div class="trouble-item"><h4>GitHub teams not syncing</h4><p>SCIM provisioning enabled but group push not configured. Add group to Push Groups tab, force sync.</p></div>
+      <div class="trouble-item"><h4>Jira pagination gap</h4><p>Default maxResults is 50. Must paginate with startAt — not offset — up to total returned by the API.</p></div>
+    </div>
+    <div class="trouble-col">
+      <div class="trouble-tier t-hard">Advanced</div>
+      <div class="trouble-item"><h4>Okta silent data loss</h4><p>Cursor-based pagination via Link header — not offset. Offset silently stops at first page in large tenants.</p></div>
+      <div class="trouble-item"><h4>SAML clock skew</h4><p>Intermittent NotOnOrAfter failures. Verify NTP sync on SP server. 2–3 minute drift breaks assertions.</p></div>
+      <div class="trouble-item"><h4>Legacy auth CA bypass</h4><p>Exchange ActiveSync and SMTP AUTH need explicit CA conditions. Block at protocol level with Set-TransportConfig too.</p></div>
+      <div class="trouble-item"><h4>Federated identity loop</h4><p>Routing rule catches returning federated users. Scope to domain, not all users. Test in incognito after each change.</p></div>
+      <div class="trouble-item"><h4>Graph API throttling</h4><p>429 responses silently stop export loops. Implement retry with Retry-After header backoff.</p></div>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- ABOUT -->
+<section id="about">
+  <div class="reveal">
+    <div class="section-eyebrow" style="color:var(--muted)">About</div>
+    <h2 class="section-title">Adrian Rendek</h2>
+  </div>
+  <div class="about-grid reveal">
+    <div>
+      <p class="about-bio">
+        <strong>IAM Architect with 6 years of enterprise identity engineering at LastPass.</strong> Technical owner of the multi-platform IAM test infrastructure used by the engineering team across Azure/Entra ID, AWS, Okta, PingFederate, and GCP.
+      </p>
+      <br>
+      <p class="about-bio">
+        Delivered production IAM solutions for Fortune 500 clients — advising Heads of IT and CTOs on hybrid Active Directory environments, multi-IdP consolidations, and federated login transformations including post-acquisition migrations of 10,000+ seats with zero user-visible impact.
+      </p>
+      <br>
+      <p class="about-bio">
+        Authored the official LastPass federation and provisioning documentation for every supported IdP: ADFS, Entra ID, Okta (3 variants), PingFederate, PingOne, OneLogin, and Google Cloud Identity.
+      </p>
+      <br>
+      <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+        <a class="btn-secondary" href="https://www.linkedin.com/in/adrianrendek-961525131" target="_blank" style="font-size:12px;padding:8px 16px;">LinkedIn →</a>
+        <a class="btn-secondary" href="https://github.com/iam-adrian/okta-azure-saas-demo" target="_blank" style="font-size:12px;padding:8px 16px;">GitHub →</a>
+      </div>
+    </div>
+    <div>
+      <div class="skills-list">
+        <div style="font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:.75rem">Core competencies</div>
+        <div class="skill-row"><span class="skill-label">Okta / PingFederate</span><div class="skill-bar"><div class="skill-fill" style="width:97%"></div></div></div>
+        <div class="skill-row"><span class="skill-label">Entra ID / ADFS</span><div class="skill-bar"><div class="skill-fill" style="width:95%"></div></div></div>
+        <div class="skill-row"><span class="skill-label">SAML 2.0 / OIDC</span><div class="skill-bar"><div class="skill-fill" style="width:96%"></div></div></div>
+        <div class="skill-row"><span class="skill-label">SCIM provisioning</span><div class="skill-bar"><div class="skill-fill" style="width:93%"></div></div></div>
+        <div class="skill-row"><span class="skill-label">Azure / GCP / AWS</span><div class="skill-bar"><div class="skill-fill" style="width:80%"></div></div></div>
+        <div class="skill-row"><span class="skill-label">Python scripting</span><div class="skill-bar"><div class="skill-fill" style="width:72%"></div></div></div>
+        <div class="skill-row"><span class="skill-label">PowerShell / Graph</span><div class="skill-bar"><div class="skill-fill" style="width:78%"></div></div></div>
+        <div class="skill-row"><span class="skill-label">SOC 2 / ISO 27001</span><div class="skill-bar"><div class="skill-fill" style="width:85%"></div></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<hr class="section-divider">
+<footer>
+  <div class="footer-left">
+    <div style="font-family:var(--mono);color:var(--blue-glow);margin-bottom:4px">iam-adrian // okta-azure-saas-demo</div>
+    <div>Built as an enterprise identity architecture proposal · 2025</div>
+  </div>
+  <div class="footer-links">
+    <a href="https://github.com/iam-adrian/okta-azure-saas-demo" target="_blank">GitHub</a>
+    <a href="https://developer.okta.com/docs/" target="_blank">Okta docs</a>
+    <a href="https://learn.microsoft.com/en-us/entra/identity/" target="_blank">Entra ID docs</a>
+    <a href="https://developer.atlassian.com/cloud/jira/" target="_blank">Jira API</a>
+  </div>
+</footer>
+
+<script>
+  // Scroll reveal
+  const els = document.querySelectorAll('.reveal');
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); io.unobserve(e.target); } });
+  }, { threshold: 0.08 });
+  els.forEach(el => io.observe(el));
+</script>
+</body>
+</html>

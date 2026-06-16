@@ -1,0 +1,28 @@
+# Environment variables — never commit secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# Output files — generated, not source
+*.csv
+*.log
+
+# macOS
+.DS_Store
+
+# VS Code
+.vscode/
+
+# PowerShell
+*.ps1xml
